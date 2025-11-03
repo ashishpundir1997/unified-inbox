@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Unified Inbox - Multi-Channel Communication Hub",
-  description: "Unified inbox for managing SMS, WhatsApp, Email, Twitter, and Facebook messages in one place",
+  description: "Unified inbox for managing SMS, WhatsApp, and Email messages in one place",
 };
 
 export default function RootLayout({

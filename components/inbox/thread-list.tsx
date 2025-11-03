@@ -116,8 +116,6 @@ export function ThreadList({ filters, onThreadSelect, selectedThreadId }: Thread
       SMS: "bg-blue-500",
       WHATSAPP: "bg-green-500",
       EMAIL: "bg-purple-500",
-      TWITTER: "bg-sky-500",
-      FACEBOOK: "bg-blue-600",
     };
     return colors[channelType] || "bg-gray-500";
   };

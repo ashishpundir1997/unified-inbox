@@ -39,14 +39,7 @@ export const contactSchema = z.object({
   lastName: z.string().optional(),
   identifiers: z.array(
     z.object({
-      type: z.enum([
-        "PHONE",
-        "EMAIL",
-        "TWITTER",
-        "FACEBOOK",
-        "SLACK",
-        "CUSTOM",
-      ]),
+      type: z.enum(["PHONE", "EMAIL", "SLACK", "CUSTOM"]),
       value: z.string().min(1, "Identifier value is required"),
       label: z.string().optional(),
       isPrimary: z.boolean().optional(),

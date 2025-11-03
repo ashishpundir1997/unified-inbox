@@ -23,7 +23,7 @@ export function InboxView({ onThreadSelect, selectedThreadId }: InboxViewProps) 
   const [channelFilter, setChannelFilter] = useState<string | undefined>();
   const [unreadFilter, setUnreadFilter] = useState<boolean | undefined>();
 
-  const channels = ["SMS", "WHATSAPP", "EMAIL", "TWITTER", "FACEBOOK"];
+  const channels = ["SMS", "WHATSAPP", "EMAIL"];
 
   return (
     <div className="flex flex-col h-full bg-background">
