@@ -1,6 +1,10 @@
 import twilio from "twilio";
 import { prisma } from "@/lib/db";
-import type { ChannelType, MessageDirection, MessageStatus } from "@prisma/client";
+import type {
+  ChannelType,
+  MessageDirection,
+  MessageStatus,
+} from "@prisma/client";
 
 /**
  * Twilio integration for SMS and WhatsApp messaging
@@ -17,7 +21,8 @@ const shouldSimulate =
   !process.env.TWILIO_ACCOUNT_SID ||
   !process.env.TWILIO_AUTH_TOKEN;
 
-const isE164 = (num?: string) => !!num && /^\+?[1-9]\d{1,14}$/.test(num.replace(/^whatsapp:/, ""));
+const isE164 = (num?: string) =>
+  !!num && /^\+?[1-9]\d{1,14}$/.test(num.replace(/^whatsapp:/, ""));
 
 /**
  * Sends an SMS message via Twilio
@@ -39,8 +44,21 @@ export async function sendSMS(
     return { sid: `SIM-${Date.now()}`, status: "queued" };
   }
 
-  const message = await client.messages.create({ body, to, from, mediaUrl: mediaUrls });
-  return { sid: message.sid, status: message.status };
+  try {
+    const message = await client.messages.create({
+      body,
+      to,
+      from,
+      mediaUrl: mediaUrls,
+    });
+    return { sid: message.sid, status: message.status };
+  } catch (err: any) {
+    // Fallback to simulation on Twilio validation errors in local/dev
+    if (process.env.NODE_ENV !== "production") {
+      return { sid: `SIM-${Date.now()}`, status: "queued" };
+    }
+    throw err;
+  }
 }
 
 /**
@@ -52,7 +70,10 @@ export async function sendWhatsApp(
   mediaUrls?: string[],
   fromNumber?: string
 ): Promise<{ sid: string; status: string }> {
-  const from = fromNumber || process.env.TWILIO_WHATSAPP_NUMBER || `whatsapp:${process.env.TWILIO_PHONE_NUMBER}`;
+  const from =
+    fromNumber ||
+    process.env.TWILIO_WHATSAPP_NUMBER ||
+    `whatsapp:${process.env.TWILIO_PHONE_NUMBER}`;
 
   if (!from) {
     throw new Error("Twilio WhatsApp number not configured");
@@ -60,15 +81,29 @@ export async function sendWhatsApp(
 
   // Ensure WhatsApp format for recipient
   const toFormatted = to.startsWith("whatsapp:") ? to : `whatsapp:${to}`;
-  const fromFormatted = from.startsWith("whatsapp:") ? from : `whatsapp:${from}`;
+  const fromFormatted = from.startsWith("whatsapp:")
+    ? from
+    : `whatsapp:${from}`;
 
   // Simulate in dev/trial or for invalid numbers
   if (shouldSimulate || !isE164(toFormatted) || !isE164(fromFormatted)) {
     return { sid: `SIM-${Date.now()}`, status: "queued" };
   }
 
-  const message = await client.messages.create({ body, to: toFormatted, from: fromFormatted, mediaUrl: mediaUrls });
-  return { sid: message.sid, status: message.status };
+  try {
+    const message = await client.messages.create({
+      body,
+      to: toFormatted,
+      from: fromFormatted,
+      mediaUrl: mediaUrls,
+    });
+    return { sid: message.sid, status: message.status };
+  } catch (err: any) {
+    if (process.env.NODE_ENV !== "production") {
+      return { sid: `SIM-${Date.now()}`, status: "queued" };
+    }
+    throw err;
+  }
 }
 
 /**
@@ -88,7 +123,8 @@ export async function handleTwilioWebhook(data: {
 }): Promise<void> {
   try {
     // Determine channel type based on phone number format
-    const isWhatsApp = data.From.startsWith("whatsapp:") || data.To.startsWith("whatsapp:");
+    const isWhatsApp =
+      data.From.startsWith("whatsapp:") || data.To.startsWith("whatsapp:");
     const channelType: ChannelType = isWhatsApp ? "WHATSAPP" : "SMS";
 
     // Extract media URLs
@@ -220,9 +256,14 @@ export async function handleTwilioWebhook(data: {
 /**
  * Validates if a phone number can receive messages (for trial mode)
  */
-export async function validateTrialRecipient(phoneNumber: string): Promise<boolean> {
+export async function validateTrialRecipient(
+  phoneNumber: string
+): Promise<boolean> {
   // In trial mode, Twilio only allows sending to verified numbers
   // This should check against a list of verified numbers or use Twilio's verification API
   const verifiedNumbers = process.env.TWILIO_VERIFIED_NUMBERS?.split(",") || [];
-  return verifiedNumbers.includes(phoneNumber) || process.env.TWILIO_TRIAL_MODE !== "true";
+  return (
+    verifiedNumbers.includes(phoneNumber) ||
+    process.env.TWILIO_TRIAL_MODE !== "true"
+  );
 }

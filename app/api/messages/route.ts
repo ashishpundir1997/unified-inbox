@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { messageSchema } from "@/lib/validations";
-import { sendSMS, sendWhatsApp, validateTrialRecipient } from "@/lib/integrations/twilio";
+import {
+  sendSMS,
+  sendWhatsApp,
+  validateTrialRecipient,
+} from "@/lib/integrations/twilio";
 import { sendEmail } from "@/lib/integrations/resend";
 
 /**
@@ -38,18 +42,21 @@ export async function POST(request: NextRequest) {
       SMS: "PHONE",
       WHATSAPP: "PHONE",
       EMAIL: "EMAIL",
-      TWITTER: "TWITTER",
-      FACEBOOK: "FACEBOOK",
-      SLACK: "SLACK",
+      // TWITTER: "TWITTER",
+      // FACEBOOK: "FACEBOOK",
+      // SLACK: "SLACK",
     };
-    
+
     const targetIdentifierType = identifierTypeMap[channel.type] || "CUSTOM";
     const recipient = thread.contact.identifiers.find(
       (id: { type: string; value: string }) => id.type === targetIdentifierType
     );
 
     if (!recipient) {
-      return NextResponse.json({ error: "Recipient not found for channel type" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Recipient not found for channel type" },
+        { status: 400 }
+      );
     }
 
     let externalId: string;
@@ -59,7 +66,10 @@ export async function POST(request: NextRequest) {
     switch (channel.type) {
       case "SMS":
         // Check trial mode restrictions
-        if (channel.isTrial && !(await validateTrialRecipient(recipient.value))) {
+        if (
+          channel.isTrial &&
+          !(await validateTrialRecipient(recipient.value))
+        ) {
           return NextResponse.json(
             { error: "Trial mode: Can only send to verified numbers" },
             { status: 403 }
@@ -68,14 +78,19 @@ export async function POST(request: NextRequest) {
         const smsResult = await sendSMS(
           recipient.value,
           validatedData.body,
-          Array.isArray(validatedData.metadata?.mediaUrls) ? validatedData.metadata.mediaUrls as string[] : undefined,
+          Array.isArray(validatedData.metadata?.mediaUrls)
+            ? (validatedData.metadata.mediaUrls as string[])
+            : undefined,
           channel.identifier
         );
         externalId = smsResult.sid;
         break;
 
       case "WHATSAPP":
-        if (channel.isTrial && !(await validateTrialRecipient(recipient.value))) {
+        if (
+          channel.isTrial &&
+          !(await validateTrialRecipient(recipient.value))
+        ) {
           return NextResponse.json(
             { error: "Trial mode: Can only send to verified numbers" },
             { status: 403 }
@@ -84,7 +99,9 @@ export async function POST(request: NextRequest) {
         const whatsappResult = await sendWhatsApp(
           recipient.value,
           validatedData.body,
-          Array.isArray(validatedData.metadata?.mediaUrls) ? validatedData.metadata.mediaUrls as string[] : undefined,
+          Array.isArray(validatedData.metadata?.mediaUrls)
+            ? (validatedData.metadata.mediaUrls as string[])
+            : undefined,
           channel.identifier
         );
         externalId = whatsappResult.sid;
@@ -102,7 +119,10 @@ export async function POST(request: NextRequest) {
         break;
 
       default:
-        return NextResponse.json({ error: "Unsupported channel type" }, { status: 400 });
+        return NextResponse.json(
+          { error: "Unsupported channel type" },
+          { status: 400 }
+        );
     }
 
     // Create message record
@@ -134,8 +154,14 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error("Error sending message:", error);
     if (error.name === "ZodError") {
-      return NextResponse.json({ error: "Validation error", details: error.errors }, { status: 400 });
+      return NextResponse.json(
+        { error: "Validation error", details: error.errors },
+        { status: 400 }
+      );
     }
-    return NextResponse.json({ error: error.message || "Failed to send message" }, { status: 500 });
+    return NextResponse.json(
+      { error: error.message || "Failed to send message" },
+      { status: 500 }
+    );
   }
 }
