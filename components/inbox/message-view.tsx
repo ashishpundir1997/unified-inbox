@@ -58,7 +58,7 @@ export function MessageView({ threadId }: MessageViewProps) {
   const { data: thread } = useQuery({
     queryKey: ["thread", threadId],
     queryFn: async () => {
-      const res = await fetch(`/api/threads?contactId=${threadId}`);
+      const res = await fetch(`/api/threads?threadId=${threadId}`);
       if (!res.ok) throw new Error("Failed to fetch thread");
       const threads = await res.json();
       return threads[0];

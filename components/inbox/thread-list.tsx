@@ -51,7 +51,7 @@ export function ThreadList({ filters, onThreadSelect, selectedThreadId }: Thread
       if (filters?.channel) params.append("channel", filters.channel);
       if (filters?.isUnread !== undefined) params.append("isUnread", String(filters.isUnread));
       if (filters?.search) params.append("search", filters.search);
-      params.append("teamId", "default-team"); // TODO: Get from auth
+      params.append("teamId", "seed-team"); // TODO: Get from auth
 
       const res = await fetch(`/api/threads?${params}`);
       if (!res.ok) throw new Error("Failed to fetch threads");

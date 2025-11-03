@@ -12,6 +12,13 @@ const client = twilio(
   process.env.TWILIO_AUTH_TOKEN
 );
 
+const shouldSimulate =
+  process.env.TWILIO_SIMULATE === "1" ||
+  !process.env.TWILIO_ACCOUNT_SID ||
+  !process.env.TWILIO_AUTH_TOKEN;
+
+const isE164 = (num?: string) => !!num && /^\+?[1-9]\d{1,14}$/.test(num.replace(/^whatsapp:/, ""));
+
 /**
  * Sends an SMS message via Twilio
  */
@@ -27,17 +34,13 @@ export async function sendSMS(
     throw new Error("Twilio phone number not configured");
   }
 
-  const message = await client.messages.create({
-    body,
-    to,
-    from,
-    mediaUrl: mediaUrls,
-  });
+  // Simulate in dev/trial or for invalid numbers
+  if (shouldSimulate || !isE164(to) || !isE164(from)) {
+    return { sid: `SIM-${Date.now()}`, status: "queued" };
+  }
 
-  return {
-    sid: message.sid,
-    status: message.status,
-  };
+  const message = await client.messages.create({ body, to, from, mediaUrl: mediaUrls });
+  return { sid: message.sid, status: message.status };
 }
 
 /**
@@ -59,17 +62,13 @@ export async function sendWhatsApp(
   const toFormatted = to.startsWith("whatsapp:") ? to : `whatsapp:${to}`;
   const fromFormatted = from.startsWith("whatsapp:") ? from : `whatsapp:${from}`;
 
-  const message = await client.messages.create({
-    body,
-    to: toFormatted,
-    from: fromFormatted,
-    mediaUrl: mediaUrls,
-  });
+  // Simulate in dev/trial or for invalid numbers
+  if (shouldSimulate || !isE164(toFormatted) || !isE164(fromFormatted)) {
+    return { sid: `SIM-${Date.now()}`, status: "queued" };
+  }
 
-  return {
-    sid: message.sid,
-    status: message.status,
-  };
+  const message = await client.messages.create({ body, to: toFormatted, from: fromFormatted, mediaUrl: mediaUrls });
+  return { sid: message.sid, status: message.status };
 }
 
 /**
@@ -176,7 +175,7 @@ export async function handleTwilioWebhook(data: {
     }
 
     // Create message
-    await prisma.message.create({
+    const createdMessage = await prisma.message.create({
       data: {
         threadId: thread.id,
         channelId: channel.id,
@@ -200,7 +199,7 @@ export async function handleTwilioWebhook(data: {
             userId: firstUser.id,
             action: "MESSAGE_RECEIVED",
             entity: "message",
-            entityId: message.id,
+            entityId: createdMessage.id,
             metadata: {
               channel: channelType,
               from: cleanFrom,

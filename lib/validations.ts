@@ -16,8 +16,8 @@ export const registerSchema = z.object({
 });
 
 export const messageSchema = z.object({
-  threadId: z.string().cuid(),
-  channelId: z.string().cuid(),
+  threadId: z.string().min(1),
+  channelId: z.string().min(1),
   body: z.string().min(1, "Message body is required"),
   bodyHtml: z.string().optional(),
   subject: z.string().optional(),
@@ -25,8 +25,8 @@ export const messageSchema = z.object({
 });
 
 export const scheduledMessageSchema = z.object({
-  threadId: z.string().cuid(),
-  channelId: z.string().cuid(),
+  threadId: z.string().min(1),
+  channelId: z.string().min(1),
   body: z.string().min(1, "Message body is required"),
   bodyHtml: z.string().optional(),
   scheduledAt: z.coerce.date(),
@@ -60,5 +60,6 @@ export const threadFilterSchema = z.object({
   isUnread: z.boolean().optional(),
   isArchived: z.boolean().optional(),
   search: z.string().nullable().optional(),
-  contactId: z.string().cuid().nullable().optional(),
+  contactId: z.string().min(1).nullable().optional(),
+  threadId: z.string().min(1).nullable().optional(),
 });

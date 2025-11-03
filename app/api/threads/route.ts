@@ -25,12 +25,16 @@ export async function GET(request: NextRequest) {
           : undefined,
       search: searchParams.get("search"),
       contactId: searchParams.get("contactId"),
+      threadId: searchParams.get("threadId"),
     });
 
     // TODO: Get teamId from session/auth
     const teamId = searchParams.get("teamId") || "default-team";
 
     const where: any = { teamId };
+    if (filters.threadId) {
+      where.id = filters.threadId;
+    }
 
     if (filters.contactId) {
       where.contactId = filters.contactId;
