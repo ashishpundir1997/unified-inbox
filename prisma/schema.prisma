@@ -1,0 +1,402 @@
+// Unified Multi-Channel Inbox Database Schema
+// Generated for Next.js + Prisma + Postgres
+
+generator client {
+  provider = "prisma-client-js"
+
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// User model for authentication and team management
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String?
+  password      String?  // Hashed password for credentials auth
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // BetterAuth fields
+  sessions      Session[]
+  accounts      Account[]
+  
+  // Team relationships
+  teamMembers   TeamMember[]
+  threads       Thread[]       @relation("ThreadOwner")
+  
+  // Activity tracking
+  notes         Note[]
+  scheduledMessages ScheduledMessage[]
+  logs          ActivityLog[]
+
+  @@index([email])
+}
+
+/// OAuth accounts for BetterAuth
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String  // oauth | credentials
+  provider          String  // google | credentials
+  providerAccountId String
+  access_token      String? @db.Text
+  refresh_token     String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// Sessions for BetterAuth
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Teams for multi-user collaboration
+model Team {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members   TeamMember[]
+  contacts  Contact[]
+  threads   Thread[]
+  channels  Channel[]
+  settings  TeamSettings?
+
+  @@index([slug])
+}
+
+/// Team member roles (viewer/editor/admin)
+model TeamMember {
+  id        String   @id @default(cuid())
+  userId    String
+  teamId    String
+  role      TeamRole @default(VIEWER) // VIEWER | EDITOR | ADMIN
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, teamId])
+  @@index([teamId])
+}
+
+enum TeamRole {
+  VIEWER
+  EDITOR
+  ADMIN
+}
+
+/// Communication channels (SMS, WhatsApp, Email, Twitter, Facebook)
+model Channel {
+  id          String        @id @default(cuid())
+  teamId      String
+  type        ChannelType
+  name        String
+  identifier  String        // Phone number, email address, handle, etc.
+  credentials Json?         // Encrypted credentials for OAuth
+  isActive    Boolean       @default(true)
+  isTrial     Boolean       @default(false) // Trial mode restrictions
+  metadata    Json?         // Additional channel-specific data
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  team        Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  messages    Message[]
+  webhooks    Webhook[]
+  scheduledMessages ScheduledMessage[]
+
+  @@index([teamId, type])
+}
+
+enum ChannelType {
+  SMS
+  WHATSAPP
+  EMAIL
+  TWITTER
+  FACEBOOK
+  SLACK
+  HUBSPOT
+}
+
+/// Contacts - unified profiles across channels
+model Contact {
+  id          String   @id @default(cuid())
+  teamId      String
+  displayName String
+  firstName   String?
+  lastName    String?
+  avatar      String?
+  isVerified  Boolean  @default(false) // For trial mode restrictions
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  team        Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  identifiers ContactIdentifier[]
+  threads     Thread[]
+  tags        ContactTag[]
+  notes       Note[]
+  duplicates  ContactMerge[]    @relation("SourceContact")
+  mergedInto  ContactMerge[]    @relation("TargetContact")
+
+  @@index([teamId])
+  @@index([displayName])
+}
+
+/// Contact identifiers (phone, email, social handles)
+model ContactIdentifier {
+  id        String          @id @default(cuid())
+  contactId String
+  type      IdentifierType
+  value     String          // Phone number, email, handle
+  label     String?         // "Work", "Personal", etc.
+  isPrimary Boolean         @default(false)
+  createdAt DateTime        @default(now())
+
+  contact   Contact         @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([contactId, type, value])
+  @@index([contactId])
+  @@index([type, value])
+}
+
+enum IdentifierType {
+  PHONE
+  EMAIL
+  TWITTER
+  FACEBOOK
+  SLACK
+  CUSTOM
+}
+
+/// Contact tags for organization
+model ContactTag {
+  id        String   @id @default(cuid())
+  contactId String
+  tag       String
+  createdAt DateTime @default(now())
+
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([contactId, tag])
+  @@index([contactId])
+}
+
+/// Contact merge tracking for duplicate detection
+model ContactMerge {
+  id          String   @id @default(cuid())
+  sourceId    String   // Contact being merged
+  targetId    String   // Contact kept
+  mergedAt    DateTime @default(now())
+  mergedBy   String?   // User ID who performed merge
+
+  sourceContact Contact @relation("SourceContact", fields: [sourceId], references: [id], onDelete: Cascade)
+  targetContact Contact @relation("TargetContact", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@index([targetId])
+}
+
+/// Conversation threads - grouped by contact
+model Thread {
+  id           String   @id @default(cuid())
+  teamId       String
+  contactId    String
+  ownerId      String?  // Assigned user
+  subject      String?
+  lastMessageAt DateTime @default(now())
+  isArchived   Boolean  @default(false)
+  isUnread     Boolean  @default(true)
+  metadata     Json?    // Thread-specific metadata
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  team         Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  contact      Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  owner        User?    @relation("ThreadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  messages     Message[]
+  notes        Note[]
+  scheduledMessages ScheduledMessage[]
+
+  @@index([teamId, contactId])
+  @@index([teamId, lastMessageAt])
+  @@index([teamId, isUnread])
+}
+
+/// Messages from all channels
+model Message {
+  id              String        @id @default(cuid())
+  threadId        String
+  channelId       String
+  channelType     ChannelType
+  direction       MessageDirection
+  status          MessageStatus @default(SENT)
+  subject         String?
+  body            String        @db.Text
+  bodyHtml        String?       @db.Text
+  metadata        Json?         // Media attachments, reactions, etc.
+  externalId      String?       // ID from external service (Twilio, Twitter, etc.)
+  isRead          Boolean       @default(false)
+  readAt          DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  thread          Thread        @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  channel         Channel       @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  scheduledMessage ScheduledMessage? @relation("ScheduledToMessage")
+  analytics       MessageAnalytics?
+
+  @@index([threadId, createdAt])
+  @@index([channelId, createdAt])
+  @@index([externalId])
+  @@index([channelType, createdAt])
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  SCHEDULED
+}
+
+/// Scheduled messages
+model ScheduledMessage {
+  id          String   @id @default(cuid())
+  threadId    String
+  userId      String
+  channelId   String
+  body        String   @db.Text
+  bodyHtml    String?  @db.Text
+  scheduledAt DateTime
+  status      ScheduledStatus @default(PENDING)
+  metadata    Json?    // Media attachments
+  messageId   String?  @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  thread      Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel     Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  message     Message? @relation("ScheduledToMessage", fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([scheduledAt, status])
+  @@index([threadId])
+}
+
+enum ScheduledStatus {
+  PENDING
+  SENT
+  CANCELLED
+}
+
+/// Notes on contacts/threads with real-time collaboration
+model Note {
+  id        String    @id @default(cuid())
+  teamId    String?   // For team-wide notes
+  threadId  String?   // For thread-specific notes
+  contactId String?   // For contact-specific notes
+  userId    String
+  content   String    @db.Text
+  isPrivate Boolean   @default(false)
+  mentions  Json?     // Array of user IDs mentioned with @
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  thread    Thread?   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  contact   Contact?  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([threadId])
+  @@index([contactId])
+  @@index([teamId])
+}
+
+/// Message analytics for dashboard
+model MessageAnalytics {
+  id            String   @id @default(cuid())
+  messageId     String   @unique
+  openedAt      DateTime?
+  clickedLinks  Json?    // Array of clicked URLs
+  conversions   Json?    // Conversion events
+  metadata      Json?    // Additional analytics data
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  message       Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+}
+
+/// Webhooks for external integrations
+model Webhook {
+  id          String   @id @default(cuid())
+  teamId      String?
+  channelId   String?
+  url         String
+  secret      String   // For verification
+  events      Json     // Array of subscribed events
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  channel     Channel? @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId])
+}
+
+/// Activity logs for observability
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String   // Action type
+  entity    String?  // Entity type (message, contact, thread, etc.)
+  entityId String?  // Entity ID
+  metadata  Json?    // Additional context
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+/// Team settings and configuration
+model TeamSettings {
+  id        String   @id @default(cuid())
+  teamId    String   @unique
+  settings  Json     // Team-specific settings
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+}
