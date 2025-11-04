@@ -22,7 +22,10 @@ export async function POST(request: NextRequest) {
     if (!userId) {
       const firstUser = await prisma.user.findFirst({ select: { id: true } });
       if (!firstUser) {
-        return NextResponse.json({ error: "No user available to schedule message" }, { status: 400 });
+        return NextResponse.json(
+          { error: "No user available to schedule message" },
+          { status: 400 }
+        );
       }
       userId = firstUser.id;
     }
@@ -43,9 +46,15 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error("Error creating scheduled message:", error);
     if (error.name === "ZodError") {
-      return NextResponse.json({ error: "Validation error", details: error.errors }, { status: 400 });
+      return NextResponse.json(
+        { error: "Validation error", details: error.errors },
+        { status: 400 }
+      );
     }
-    return NextResponse.json({ error: "Failed to create scheduled message" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to create scheduled message" },
+      { status: 500 }
+    );
   }
 }
 
@@ -85,6 +94,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(scheduledMessages);
   } catch (error) {
     console.error("Error fetching scheduled messages:", error);
-    return NextResponse.json({ error: "Failed to fetch scheduled messages" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to fetch scheduled messages" },
+      { status: 500 }
+    );
   }
 }
