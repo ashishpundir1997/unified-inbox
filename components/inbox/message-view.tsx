@@ -65,6 +65,15 @@ export function MessageView({ threadId }: MessageViewProps) {
     },
   });
 
+  const { data: scheduled } = useQuery({
+    queryKey: ["scheduled-messages", threadId],
+    queryFn: async () => {
+      const res = await fetch(`/api/scheduled-messages?threadId=${threadId}`);
+      if (!res.ok) throw new Error("Failed to fetch scheduled messages");
+      return res.json();
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="flex flex-col h-full items-center justify-center p-8 space-y-4">
@@ -125,6 +134,24 @@ export function MessageView({ threadId }: MessageViewProps) {
     <div className="flex flex-col h-full bg-muted/30">
       {/* Messages */}
       <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        {scheduled && scheduled.length > 0 && (
+          <div className="mb-4">
+            <div className="text-xs font-medium text-muted-foreground mb-2">Scheduled</div>
+            {scheduled.map((s: any) => (
+              <div key={s.id} className="flex items-start gap-3">
+                <Card className="bg-muted/40 border-dashed border-2">
+                  <div className="p-3 space-y-1">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Badge variant="secondary" className="text-[10px]">SCHEDULED</Badge>
+                      <span>Will send at {new Date(s.scheduledAt).toLocaleString()}</span>
+                    </div>
+                    <p className="text-sm text-muted-foreground whitespace-pre-wrap">{s.body}</p>
+                  </div>
+                </Card>
+              </div>
+            ))}
+          </div>
+        )}
         {messages.map((message, index) => {
           const isOutbound = message.direction === "OUTBOUND";
           const showAvatar = index === 0 || messages[index - 1].direction !== message.direction;

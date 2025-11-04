@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -114,6 +115,9 @@ export default function LoginPage() {
           </form>
         </CardContent>
         <CardFooter className="flex flex-col space-y-4">
+          <div className="text-sm text-muted-foreground">
+            No account? <Link href="/register" className="underline">Sign up</Link>
+          </div>
           <div className="relative w-full">
             <Separator />
             <div className="absolute inset-0 flex items-center justify-center">

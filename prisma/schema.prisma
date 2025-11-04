@@ -17,7 +17,7 @@ model User {
   email         String   @unique
   name          String?
   password      String?  // Hashed password for credentials auth
-  emailVerified DateTime?
+  emailVerified Boolean? @default(false)
   image         String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

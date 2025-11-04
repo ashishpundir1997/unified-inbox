@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { scheduledMessageSchema } from "@/lib/validations";
+import { auth } from "@/lib/auth";
 
 /**
  * API route for scheduled messages
@@ -12,8 +13,19 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const validatedData = scheduledMessageSchema.parse(body);
 
-    // TODO: Get userId from session/auth
-    const userId = body.userId || "default-user";
+    // Get userId from session/auth or fallback to first user
+    let userId: string | undefined;
+    try {
+      const session = await auth.api.getSession();
+      userId = (session as any)?.user?.id;
+    } catch {}
+    if (!userId) {
+      const firstUser = await prisma.user.findFirst({ select: { id: true } });
+      if (!firstUser) {
+        return NextResponse.json({ error: "No user available to schedule message" }, { status: 400 });
+      }
+      userId = firstUser.id;
+    }
 
     const scheduledMessage = await prisma.scheduledMessage.create({
       data: {
